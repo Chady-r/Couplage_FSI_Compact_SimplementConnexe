@@ -1,0 +1,9 @@
+# on ignore tout...
+*
+
+# ...sauf ces fichiers
+!.gitignore
+!fluid.py
+!solid.py
+!solid_petsc.py
+!precice-config.xml
