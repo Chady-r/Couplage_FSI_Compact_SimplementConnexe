@@ -5,7 +5,7 @@ import precice
 # PARAMETRES
 
 Lx, Ly, H = 0.1, 0.1, 1.0
-force_moyenne = 500.0          # force totale moyenne selon x (N)
+force_moyenne = 50000.0          # force totale moyenne selon x (N)
 fluctuation = 0.5              # partie aléatoire : +/- 50 % de la force moyenne
 k = 1000.0                     # force par mètre de déplacement, en chaque point (N/m)
 

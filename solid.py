@@ -71,7 +71,8 @@ bc = fem.dirichletbc(np.zeros(3), noeuds_bas, V)
 
 alpha, beta_R = 1.0, 1e-5      # amortissement de Rayleigh C = alpha M + beta_R K
 gamma, beta = 0.5, 0.25        # Newmark (accélération moyenne)
-dt = 1e-2                      # doit être égal à time-window-size de precice-config.xml
+dt_solveur = 1e-2              # pas de temps souhaité par le solide (<= time-window-size de precice-config.xml)
+dt = dt_solveur                # pas de temps effectif, peut être réduit par preCICE (fin de fenêtre)
 
 # amortissement de Rayleigh : modèle arbitraire des frottements internes et autres amortissements
 # non causés par le fluide (l'amortissement dû au fluide est déjà dans les forces qu'il envoie)
@@ -103,10 +104,28 @@ M = to_scipy(M)
 K = to_scipy(K)
 C = to_scipy(C)
 
-A = M + gamma * dt * C + beta * dt**2 * K
-# A = M + gamma dt C + beta dt^2 K, la matrice que Newmark doit inverser à chaque pas
-# elle s'écrit comme une somme de matrices déjà assemblées : si dt change, on refait la somme sans réassembler
-A_lu = splu(A.tocsc())
+def assembler_A(dt):
+    # A = M + gamma dt C + beta dt^2 K, la matrice que Newmark doit inverser à chaque pas
+    # elle s'écrit comme une somme de matrices déjà assemblées : si dt change, on refait la somme sans réassembler,
+    # mais la factorisation LU (splu) est à refaire
+    A = M + gamma * dt * C + beta * dt**2 * K
+    return splu(A.tocsc())
+
+
+solveurs = {}
+# cache des factorisations, une par valeur de dt : en pratique deux au plus, le pas normal dt_solveur
+# et le reste de fin de fenêtre si dt_solveur ne divise pas time-window-size ; chaque LU coûte ~15-20 s,
+# on ne la refait donc pas à chaque changement de dt mais une seule fois par valeur de dt
+
+
+def solveur_pour(dt):
+    cle = round(dt, 12)            # l'arrondi évite une nouvelle factorisation pour un écart d'arrondi sur dt
+    if cle not in solveurs:
+        solveurs[cle] = assembler_A(dt)
+    return solveurs[cle]
+
+
+A_lu = solveur_pour(dt)
 t_prep = time.perf_counter() - t0   # assemblage + factorisation
 
 
@@ -147,9 +166,15 @@ t_boucle = time.perf_counter()
 
 while participant.is_coupling_ongoing():
 
+    dt = min(dt_solveur, participant.get_max_time_step_size())
+    # on repart toujours de dt_solveur : preCICE peut imposer un pas plus petit (fin de fenêtre),
+    # mais dt doit pouvoir revenir à dt_solveur au pas suivant
+
+    A_lu = solveur_pour(dt)
+    # si dt a changé, on prend la factorisation de A correspondant à ce dt (calculée au premier besoin)
+
     f = participant.read_data("Solid-Mesh", "Force", ids, dt)
     # forces nodales du fluide (N), un vecteur (fx, fy, fz) par point de la face avant
-    dt = min(dt, participant.get_max_time_step_size())
     F = np.zeros(n)
     F[3 * noeuds_avant + 0] = f[:, 0]
     F[3 * noeuds_avant + 1] = f[:, 1]
@@ -186,6 +211,7 @@ participant.finalize()
 t_boucle = time.perf_counter() - t_boucle
 
 print(f"assemblage + factorisation : {t_prep:.3f} s")
+print(f"factorisations de A (une par dt rencontré) : {len(solveurs)}")
 print(f"calcul solide dans la boucle : {t_solide:.3f} s")
 print(f"boucle totale (avec attente fluide) : {t_boucle:.3f} s")
 

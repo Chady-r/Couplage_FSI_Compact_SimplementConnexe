@@ -23,8 +23,14 @@
     <receive-mesh name="Solid-Mesh" from="Solid" />
     <write-data name="Force" mesh="Fluid-Mesh" />
     <read-data name="Displacement" mesh="Fluid-Mesh" />
-    <mapping:nearest-neighbor direction="write" from="Fluid-Mesh" to="Solid-Mesh" constraint="conservative" />
-    <mapping:nearest-neighbor direction="read" from="Solid-Mesh" to="Fluid-Mesh" constraint="consistent" />
+    <mapping:rbf-pum-direct direction="write" from="Fluid-Mesh" to="Solid-Mesh" constraint="conservative"
+      vertices-per-cluster="50" relative-overlap="0.15" project-to-input="true" polynomial="separate">
+      <basis-function:compact-polynomial-c6 support-radius="0.08" />
+    </mapping:rbf-pum-direct>
+    <mapping:rbf-pum-direct direction="read" from="Solid-Mesh" to="Fluid-Mesh" constraint="consistent"
+      vertices-per-cluster="50" relative-overlap="0.15" project-to-input="true" polynomial="separate">
+      <basis-function:compact-polynomial-c6 support-radius="0.08" />
+    </mapping:rbf-pum-direct>
   </participant>
 
   <participant name="Solid">

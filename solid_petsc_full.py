@@ -68,7 +68,8 @@ bc = fem.dirichletbc(np.zeros(3), noeuds_bas, V)
 
 alpha, beta_R = 1.0, 1e-5      # amortissement de Rayleigh C = alpha M + beta_R K
 gamma, beta = 0.5, 0.25        # Newmark (accélération moyenne)
-dt = 1e-2                      # doit être égal à time-window-size de precice-config.xml
+dt_solveur = 1e-2              # pas de temps souhaité par le solide (<= time-window-size de precice-config.xml)
+dt = dt_solveur                # pas de temps effectif, peut être réduit par preCICE (fin de fenêtre)
 
 # amortissement de Rayleigh : modèle arbitraire des frottements internes et autres amortissements
 # non causés par le fluide (l'amortissement dû au fluide est déjà dans les forces qu'il envoie)
@@ -90,26 +91,34 @@ C.assemble()
 # les trois matrices sont assemblées avec l'encastrement : les lignes et colonnes des ddl fixés sont mises à zéro
 # M garde un 1 sur la diagonale de ces ddl, K et C un 0 (diag=0.0), pour que la somme A ait exactement 1
 
-A = M.copy()
-A.axpy(gamma * dt, C)
-A.axpy(beta * dt**2, K)
-A.assemble()
+def assembler_A(dt):
+    # A = M + gamma dt C + beta dt^2 K dépend de dt : à refaire (assemblage + LU) dès que dt change
+    A = M.copy()
+    A.axpy(gamma * dt, C)
+    A.axpy(beta * dt**2, K)
+    A.assemble()
+    ksp = PETSc.KSP().create(domain.comm)
+    ksp.setOperators(A)
+    ksp.setType("preonly")         # pas d'itérations : on applique directement le préconditionneur...
+    ksp.getPC().setType("lu")      # ... qui est une factorisation LU exacte
+    ksp.setUp()                    # factorisation LU faite ici, réutilisée ensuite à chaque ksp.solve
+    return A, ksp
 
 
-# factorisation LU de A, faite une seule fois : à chaque pas on résoud A x = b 
+solveurs = {}
+# cache des factorisations, une par valeur de dt : en pratique deux au plus, le pas normal dt_solveur
+# et le reste de fin de fenêtre si dt_solveur ne divise pas time-window-size ; chaque LU coûte ~15-20 s,
+# on ne la refait donc pas à chaque changement de dt mais une seule fois par valeur de dt
 
 
-# INTERFACE PRECICE
+def solveur_pour(dt):
+    cle = round(dt, 12)            # l'arrondi évite une nouvelle factorisation pour un écart d'arrondi sur dt
+    if cle not in solveurs:
+        solveurs[cle] = assembler_A(dt)
+    return solveurs[cle]
 
-ksp = PETSc.KSP().create(domain.comm)
 
-ksp.setOperators(A)
-ksp.setType("preonly")
-
-pc = ksp.getPC()
-pc.setType("lu")
-
-ksp.setUp()
+A, ksp = solveur_pour(dt)
 t_prep = time.perf_counter() - t0   # assemblage + factorisation
 
 
@@ -154,9 +163,15 @@ t_boucle = time.perf_counter()
 
 while participant.is_coupling_ongoing():
 
+    dt = min(dt_solveur, participant.get_max_time_step_size())
+    # on repart toujours de dt_solveur : preCICE peut imposer un pas plus petit (fin de fenêtre),
+    # mais dt doit pouvoir revenir à dt_solveur au pas suivant
+
+    A, ksp = solveur_pour(dt)
+    # si dt a changé, on prend la factorisation de A correspondant à ce dt (assemblée au premier besoin)
+
     f = participant.read_data("Solid-Mesh", "Force", ids, dt)
     # forces nodales du fluide (N), un vecteur (fx, fy, fz) par point de la face avant
-    dt = min(dt, participant.get_max_time_step_size())
     F = np.zeros(n)
     F[3 * noeuds_avant + 0] = f[:, 0]
     F[3 * noeuds_avant + 1] = f[:, 1]
@@ -208,6 +223,7 @@ participant.finalize()
 t_boucle = time.perf_counter() - t_boucle
 
 print(f"assemblage + factorisation : {t_prep:.3f} s")
+print(f"factorisations de A (une par dt rencontré) : {len(solveurs)}")
 print(f"calcul solide dans la boucle : {t_solide:.3f} s")
 print(f"boucle totale (avec attente fluide) : {t_boucle:.3f} s")
 
