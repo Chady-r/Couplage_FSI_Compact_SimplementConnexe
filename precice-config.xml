@@ -23,12 +23,8 @@
     <receive-mesh name="Solid-Mesh" from="Solid" />
     <write-data name="Force" mesh="Fluid-Mesh" />
     <read-data name="Displacement" mesh="Fluid-Mesh" />
-    <mapping:rbf-global-direct direction="write" from="Fluid-Mesh" to="Solid-Mesh" constraint="conservative">
-      <basis-function:thin-plate-splines />
-    </mapping:rbf-global-direct>
-    <mapping:rbf-global-direct direction="read" from="Solid-Mesh" to="Fluid-Mesh" constraint="consistent">
-      <basis-function:thin-plate-splines />
-    </mapping:rbf-global-direct>
+    <mapping:nearest-neighbor direction="write" from="Fluid-Mesh" to="Solid-Mesh" constraint="conservative" />
+    <mapping:nearest-neighbor direction="read" from="Solid-Mesh" to="Fluid-Mesh" constraint="consistent" />
   </participant>
 
   <participant name="Solid">
