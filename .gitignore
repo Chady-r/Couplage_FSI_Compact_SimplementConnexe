@@ -5,5 +5,8 @@
 !.gitignore
 !fluid.py
 !solid.py
+!fluid_full.py
 !solid_petsc.py
+!solid_petsc_full.py
 !precice-config.xml
+
