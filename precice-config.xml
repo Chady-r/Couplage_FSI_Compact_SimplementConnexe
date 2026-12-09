@@ -51,12 +51,22 @@
 
   <m2n:sockets acceptor="Fluid" connector="Solid" exchange-directory=".." />
 
-  <coupling-scheme:serial-explicit>
+  <coupling-scheme:serial-implicit>
     <participants first="Fluid" second="Solid" />
     <time-window-size value="0.01" />
     <max-time value="0.2" />
     <exchange data="Force" mesh="Solid-Mesh" from="Fluid" to="Solid" />
     <exchange data="Displacement" mesh="Solid-Mesh" from="Solid" to="Fluid" />
-  </coupling-scheme:serial-explicit>
+    <max-iterations value="50" />
+    <relative-convergence-measure limit="1e-5" data="Displacement" mesh="Solid-Mesh" />
+    <acceleration:IQN-ILS>
+      <data name="Displacement" mesh="Solid-Mesh" />
+      <preconditioner type="residual-sum" />
+      <filter type="QR2" limit="1e-2" />
+      <initial-relaxation value="0.5" />
+      <max-used-iterations value="100" />
+      <time-windows-reused value="15" />
+    </acceleration:IQN-ILS>
+  </coupling-scheme:serial-implicit>
 
 </precice-configuration>

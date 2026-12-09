@@ -165,6 +165,10 @@ t_boucle = time.perf_counter()
 
 while participant.is_coupling_ongoing():
 
+    if participant.requires_writing_checkpoint():
+        checkpoint = (U.copy(), Ud.copy(), Udd.copy())
+    # couplage implicite : on sauvegarde l'état au début de la fenêtre, pour pouvoir la refaire
+
     dt = min(dt_solveur, participant.get_max_time_step_size())
     # on repart toujours de dt_solveur : preCICE peut imposer un pas plus petit (fin de fenêtre),
     # mais dt doit pouvoir revenir à dt_solveur au pas suivant
@@ -216,6 +220,11 @@ while participant.is_coupling_ongoing():
     participant.write_data("Solid-Mesh", "Displacement", ids, U.reshape(-1, 3)[noeuds_avant])
     # U.reshape(-1, 3) : une ligne (ux, uy, uz) par block ; on envoie les lignes de la face avant
     participant.advance(dt)
+
+    if participant.requires_reading_checkpoint():
+        U, Ud, Udd = (a.copy() for a in checkpoint)
+        continue
+    # fenêtre non convergée : preCICE la fait refaire, on repart de l'état sauvegardé
 
     u_max = max(u_max, np.abs(U[0::3]).max())   # U[0::3] : toutes les composantes ux
     v_max = max(v_max, np.abs(U[1::3]).max())   # U[1::3] : toutes les composantes uy
