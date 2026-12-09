@@ -3,6 +3,7 @@
 
 # ...sauf ces fichiers
 !.gitignore
-!fluid.py
+!fluide.f90
+!fluide_t.f90
 !precice-config.xml
 !solid_nonlin.py
