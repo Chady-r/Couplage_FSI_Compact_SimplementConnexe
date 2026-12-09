@@ -1,11 +1,12 @@
 # on ignore tout...
 *
 
+
 # ...sauf ces fichiers
 !.gitignore
-!fluid.py
+!fluide.f90
 !solid.py
-!fluid_full.py
+!fluide_t.f90
 !solid_petsc.py
 !solid_petsc_full.py
 !precice-config.xml
