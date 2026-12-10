@@ -28,7 +28,8 @@ Program FluidSolver
    double precision, dimension(nfpar_ifs_global) :: dfx_ifs,dfy_ifs,dfz_ifs
 
    double precision, dimension(nnpar_ifs_global) :: X_ifs,Y_ifs,Z_ifs
-   double precision, dimension(nnpar_ifs_global) :: save_X_ifs,save_Y_ifs,save_Z_ifs
+   double precision, dimension(nnpar_ifs_global) :: X0_ifs,Y0_ifs,Z0_ifs
+   double precision :: save_etat   ! etat du fluide pour le checkpoint : vide, le fluide test ne calcule rien
    double precision, dimension(nnpar_ifs_global) :: Ux_ifs,Uy_ifs,Uz_ifs
 
    integer :: i,j,k
@@ -70,6 +71,11 @@ Program FluidSolver
          Z_ifs(k)=H*real(j-1,kind=8)/real(nnz-1,kind=8)
       enddo
    enddo
+
+   ! positions initiales des noeuds : le solide envoie un deplacement total depuis cet etat
+   X0_ifs=X_ifs
+   Y0_ifs=Y_ifs
+   Z0_ifs=Z_ifs
 
 
   
@@ -128,10 +134,10 @@ Program FluidSolver
 
          call precicef_requires_writing_checkpoint(ecrireCheckpoint)
 
+         ! checkpoint : on sauvegarde l'etat du fluide au debut de la fenetre (vitesse, pression...)
+         ! les X n'en font pas partie : ils sont recalcules a chaque iteration par X = X0 + U
          if (ecrireCheckpoint == 1) then
-            save_X_ifs=X_ifs
-            save_Y_ifs=Y_ifs
-            save_Z_ifs=Z_ifs
+            ! save_etat = etat
          end if
 
          call precicef_read_data("Fluid-Mesh-Nodes", "Displacement",  nnpar_ifs_global,idsNoeuds , dt ,deplNoeuds)
@@ -142,6 +148,11 @@ Program FluidSolver
             Uy_ifs(l)=deplNoeuds(2,l)
             Uz_ifs(l)=deplNoeuds(3,l)
          enddo
+
+         ! mise a jour de la position des noeuds de l'interface : X = X0 + U
+         X_ifs=X0_ifs+Ux_ifs
+         Y_ifs=Y0_ifs+Uy_ifs
+         Z_ifs=Z0_ifs+Uz_ifs
 
 
 
@@ -181,9 +192,8 @@ Program FluidSolver
 
          call precicef_requires_reading_checkpoint(lireCheckpoint)
          if (lireCheckpoint == 1) then
-            X_ifs=save_X_ifs
-            Y_ifs=save_Y_ifs
-            Z_ifs=save_Z_ifs
+            ! fenetre refaite : on repart de l'etat sauvegarde
+            ! etat = save_etat
          end if
 
       enddo ! iterations de couplage
